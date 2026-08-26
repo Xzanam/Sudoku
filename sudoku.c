@@ -70,7 +70,7 @@ typedef struct {
 
 typedef struct {
   char **titleAscii;
-  int length;
+  i32 length;
 } AsciiTitle;
 
 typedef struct {
@@ -81,6 +81,7 @@ typedef struct {
   GameLevel gameLevel;
   MenuState menuState;
   FixedMask fixedMask;
+  i32 filledCells;
   bool isRunning;
 
 } GameContext;
@@ -106,7 +107,8 @@ bool isDigit(char c) { return c >= 48 && c <= 57; }
 // to operate on FixedMask
 void set_mask(FixedMask *mask, i32 row, i32 col);
 bool is_fixed(const FixedMask *mask, i32 row, i32 col);
-void update_fixed_mask(FixedMask *mask, Sudoku puzzle);
+void init_fixed_mask(FixedMask *mask, Sudoku puzzle);
+void init_filled_count(i32 *filledCells, Sudoku puzzle);
 
 // void draw(WINDOW *window, GameState state, GameContext *ctx);
 void draw_grid(WINDOW *window, Sudoku grid, const FixedMask *mask);
@@ -142,10 +144,12 @@ void count_solutions(Sudoku grid, i32 row, i32 col, i32 *count, BitMasks mask);
 void remove_cells(Sudoku grid, i32 n_cells_to_remove);
 
 // Game Logic and helpers
-int map_level_to_nclues(GameLevel lvl);
+i32 map_level_to_nclues(GameLevel lvl);
+
+bool check_solution(Sudoku puzzle, Sudoku solution, const FixedMask *mask);
 
 void set_game_state(GameState state, GameContext *ctx) { ctx->state = state; }
-void insert_num(Sudoku grid, char ch);
+void insert_num(GameContext *ctx, char ch);
 
 bool init_menu_window(UIWindow *win);
 bool init_game_window(UIWindow *win);
@@ -154,7 +158,7 @@ bool init_exit_window(UIWindow *win);
 
 void draw_title(WINDOW *window, GameContext *ctx) {
   AsciiTitle *title = &ctx->title;
-  int y = 2;
+  i32 y = 2;
   for (i32 i = 0; i < title->length; ++i) {
     mvwprintw(window, y++, (COLS - strlen(title->titleAscii[0])) / 2, "%s",
               title->titleAscii[i]);
@@ -183,13 +187,13 @@ void draw(UIWindow *window, GameContext *ctx) {
   wnoutrefresh(stdscr);
 }
 
-void handle_input(int ch, GameContext *ctx);
+void handle_input(i32 ch, GameContext *ctx);
 
 UIWindow *get_curr_active_window(GameContext *ctx, UIWindow *menuW,
                                  UIWindow *gameW, UIWindow *helpW,
                                  UIWindow *exitW);
 
-char **read_title(const char *filename, int *numLines) {
+char **read_title(const char *filename, i32 *numLines) {
   FILE *fp = fopen(filename, "r");
   if (!fp) {
     fprintf(stderr, "Error: Couldn't read file %s", filename);
@@ -305,7 +309,7 @@ i32 main() {
   setcchar(&DOTTED_V, L"|", 0, 0, NULL);
 
   i32 midpoint = COLS / 2;
-  int x, y;
+  i32 x, y;
   getmaxyx(stdscr, y, x);
   WINDOW *debugWindow;
   i32 debug_h = 5;
@@ -320,7 +324,7 @@ i32 main() {
     return -1;
   }
 
-  int num_lines;
+  i32 num_lines;
   char *defaultTitle = "Sudoku";
 
   char **titleAscii = read_title("title1.txt", &num_lines);
@@ -330,14 +334,16 @@ i32 main() {
 
   AsciiTitle title = {titleAscii, num_lines};
 
-  GameContext ctx = {.title = title, .state = MENU, MEDIUM, CONTINUE, true};
+  GameContext ctx = {
+      .title = title, .state = MENU, EASY, CONTINUE, {}, 0, true};
 
   Sudoku solution;
   generate_sudoku(solution, 0, 0);
   memcpy(ctx.solution, solution, sizeof(Sudoku));
   memcpy(ctx.puzzle, solution, sizeof(Sudoku));
   remove_cells(ctx.puzzle, map_level_to_nclues(ctx.gameLevel));
-  update_fixed_mask(&ctx.fixedMask, ctx.puzzle);
+  init_fixed_mask(&ctx.fixedMask, ctx.puzzle);
+  init_filled_count(&ctx.filledCells, ctx.puzzle);
 
   curs_set(0);
 
@@ -364,7 +370,8 @@ i32 main() {
     box(debugWindow, 0, 0);
     //
     mvwprintw(debugWindow, 1, 1, "%d, %d", gPos.y, gPos.x);
-    mvwprintw(debugWindow, 3, 1, "%d, %d", last_y, last_x);
+    // mvwprintw(debugWindow, 3, 1, "%d, %d", last_y, last_x);
+    mvwprintw(debugWindow, 3, 1, "%d", ctx.filledCells);
     //
     wnoutrefresh(debugWindow);
     //
@@ -443,7 +450,6 @@ void draw_grid(WINDOW *window, Sudoku grid, const FixedMask *mask) {
   box(window, 0, 0);
   draw_horizontal_lines(window);
   draw_vertical_lines(window);
-  // draw_grid_lines(window);
   print_grid(window, grid, mask);
 }
 
@@ -467,12 +473,21 @@ void print_grid(WINDOW *window, Sudoku sudokuGrid, const FixedMask *mask) {
       if (is_fixed(mask, i, j))
         wattron(window, A_BOLD | COLOR_PAIR(3));
       mvwaddch(window, y, x, sudokuGrid[i][j] ? sudokuGrid[i][j] + '0' : ' ');
-      wattroff(window, A_BOLD | COLOR_PAIR(2));
+      wattroff(window, A_BOLD | COLOR_PAIR(3));
     }
   }
 }
 
-void insert_num(Sudoku grid, char ch) { grid[gPos.x][gPos.y] = ch - '0'; }
+void insert_num(GameContext *ctx, char ch) {
+
+  if (ctx->puzzle[gPos.x][gPos.y] == 0 && ch != '0')
+    ctx->filledCells++;
+
+  if (ctx->puzzle[gPos.x][gPos.y] != 0 && ch == '0')
+    ctx->filledCells--;
+
+  ctx->puzzle[gPos.x][gPos.y] = ch - '0';
+}
 
 void move_right(Position *pos, const FixedMask *mask) {
 
@@ -679,9 +694,13 @@ i32 map_level_to_nclues(GameLevel lvl) {
   return N * N - nClues;
 }
 
-void handle_game_input(int ch, GameContext *ctx) {
+void handle_game_input(i32 ch, GameContext *ctx) {
   if (isDigit(ch)) {
-    insert_num(ctx->puzzle, ch);
+    insert_num(ctx, ch);
+    if (ctx->filledCells == 81)
+      if (check_solution(ctx->puzzle, ctx->solution, &ctx->fixedMask))
+        ctx->state = MENU; // For checking Temporary
+
   } else {
     switch (ch) {
     case 'q':
@@ -709,7 +728,7 @@ void handle_game_input(int ch, GameContext *ctx) {
       move_down(&gPos, &ctx->fixedMask);
       break;
     case KEY_BACKSPACE:
-      insert_num(ctx->puzzle, '0');
+      insert_num(ctx, '0');
       break;
     default:
       break;
@@ -856,7 +875,7 @@ void set_mask(FixedMask *mask, i32 row, i32 col) {
     mask->high |= (u64)1 << (idx - 64);
 }
 
-void update_fixed_mask(FixedMask *mask, Sudoku fixed) {
+void init_fixed_mask(FixedMask *mask, Sudoku fixed) {
   for (i32 i = 0; i < N; ++i) {
     for (i32 j = 0; j < N; ++j) {
       if (fixed[i][j])
@@ -871,4 +890,25 @@ bool is_fixed(const FixedMask *mask, i32 row, i32 col) {
     return (mask->low >> idx) & 1;
   else
     return (mask->high >> (idx - 64)) & 1;
+}
+
+void init_filled_count(i32 *filledCells, Sudoku puzzle) {
+  for (i32 i = 0; i < N; ++i) {
+    for (i32 j = 0; j < N; ++j) {
+      if (puzzle[i][j])
+        (*filledCells)++;
+    }
+  }
+}
+
+bool check_solution(Sudoku puzzle, Sudoku solution, const FixedMask *mask) {
+  for (i32 i = 0; i < N; ++i) {
+    for (i32 j = 0; j < N; ++j) {
+      if (is_fixed(mask, i, j))
+        continue;
+      if (puzzle[i][j] != solution[i][j])
+        return false;
+    }
+  }
+  return true;
 }
