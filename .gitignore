@@ -3,6 +3,9 @@
 *.d
 
 
+# Build output
+build/
+
 #executables
 test
 sudoku
