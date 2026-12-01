@@ -20,6 +20,7 @@ generation, save/load support, and a built-in help screen.
 ## Requirements
 
 - A C11 compiler (`gcc` or `clang`)
+- `make`
 - `ncursesw` (wide-character ncurses) development package
 - A UTF-8 capable terminal
 
@@ -43,18 +44,40 @@ sudo pacman -S gcc ncurses
 
 ## Build
 
+The project ships with a `Makefile`, so you only need `make` and a C compiler:
+
 ```bash
-gcc -std=c11 -Wall -Wextra -O2 -o sudoku sudoku.c -lncursesw
+make
+```
+
+This builds the `sudoku` binary and places object files in `build/`. To build with a
+different compiler or flags:
+
+```bash
+make CC=clang CFLAGS="-std=c11 -Wall -Wextra -O2 -MMD -MP"
+```
+
+To remove all build artifacts:
+
+```bash
+make clean
 ```
 
 ## Run
 
 ```bash
+make run
+```
+
+or, after building:
+
+```bash
 ./sudoku
 ```
 
-The game reads its ASCII title from `title1.txt` if the file is present in the working
-directory. If the file cannot be loaded, a plain text title is used instead.
+The game reads its ASCII title from `assets/title.txt` when it is present. If the file
+cannot be loaded, a plain text title is used instead. Run the game from the project root
+so the relative asset path resolves correctly.
 
 ## Controls
 
@@ -155,15 +178,27 @@ Checking whether a cell is fixed is a single bit operation.
 
 ```text
 .
-├── sudoku.c      # Complete game: UI, generation, input, save/load
-├── title1.txt    # ASCII art title (optional fallback supported)
-├── Readme.md     # Project documentation
-└── saved.dat     # Generated at runtime (git-ignored)
+├── Makefile            # Build, run, and clean targets
+├── Readme.md           # Project documentation
+├── assets/
+│   └── title.txt       # ASCII art title (optional; fallback supported)
+├── src/
+│   ├── main.c          # Entry point, window setup, main event loop
+│   ├── types.h         # Shared types, enums, structs, and constants
+│   ├── game.c/.h       # Game state, input handling, timer, save/load
+│   ├── sudoku.c/.h     # Puzzle generation, digging, fixed-cell helpers
+│   └── ui.c/.h         # ncurses windows, drawing, menus, popups
+└── build/              # Object files and dependency files (git-ignored)
 ```
+
+Runtime files such as `saved.sav` and the `sudoku` binary are created in the working
+directory and are git-ignored.
 
 ## Implementation Notes
 
 - The board is represented as `typedef i32 Sudoku[9][9];`, with `0` marking an empty cell.
+- The code is split into small modules: shared types, puzzle generation, game logic,
+  and UI rendering.
 - The UI is split into `MENU`, `GAME`, `HELP`, and `EXIT` states, each with its own
   window and input handler.
 - The game window refreshes periodically while playing so the timer updates even without
