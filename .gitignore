@@ -9,6 +9,7 @@ sudoku
 
 #save binaries 
 *.dat
+*.sav
 
 # Object files
 *.o
