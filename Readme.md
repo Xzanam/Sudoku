@@ -1,19 +1,60 @@
 # Terminal Sudoku
 
-A terminal-based Sudoku game written in **C** using **ncurses**.
-
-The project started as a simple Sudoku implementation while learning C and has been developed into an interactive terminal UI with keyboard navigation, puzzle generation, difficulty levels, save/load support, fixed-cell tracking, and a Unicode/ACS-based grid.
+A polished terminal-based Sudoku game written in **C** using **ncursesw**. It features a
+wide-character grid, keyboard-driven navigation, an in-game timer, procedural puzzle
+generation, save/load support, and a built-in help screen.
 
 ## Features
 
-- Interactive terminal UI using ncurses
-- Sudoku puzzle generation using backtracking
-- Configurable difficulty levels:
-  - Easy
-  - Medium
-  - Hard
-  - Expert
-- Save and load game state
+- Interactive terminal UI built with ncurses
+- Procedurally generated Sudoku puzzles with a unique solution
+- Difficulty selection dialog (Easy, Medium, Hard, Expert) when starting a new game
+- Fixed-clue highlighting and automatic cursor navigation over locked cells
+- In-game timer displayed beside the board
+- Progress indicator (filled cells / 81)
+- Save and resume games, including cursor position and elapsed time
+- Help screen with rules and controls
+- Graceful fallback when no saved game exists
+- Win detection with a completion popup
+
+## Requirements
+
+- A C11 compiler (`gcc` or `clang`)
+- `ncursesw` (wide-character ncurses) development package
+- A UTF-8 capable terminal
+
+On Debian/Ubuntu:
+
+```bash
+sudo apt install build-essential libncursesw5-dev
+```
+
+On Fedora:
+
+```bash
+sudo dnf install gcc ncurses-devel
+```
+
+On Arch Linux:
+
+```bash
+sudo pacman -S gcc ncurses
+```
+
+## Build
+
+```bash
+gcc -std=c11 -Wall -Wextra -O2 -o sudoku sudoku.c -lncursesw
+```
+
+## Run
+
+```bash
+./sudoku
+```
+
+The game reads its ASCII title from `title1.txt` if the file is present in the working
+directory. If the file cannot be loaded, a plain text title is used instead.
 
 ## Controls
 
@@ -34,204 +75,100 @@ The project started as a simple Sudoku implementation while learning C and has b
 | `j` / `↓` | Move down |
 | `k` / `↑` | Move up |
 | `l` / `→` | Move right |
-| `1` - `9` | Insert a number |
-| `Backspace` / 0 | Clear current cell |
-| `q` | Save and return to menu |
+| `1` - `9` | Enter a number |
+| `Backspace` / `0` | Clear the current cell |
+| `q` | Save the game and return to the menu |
 
-Navigation automatically skips fixed cells.
+Navigation automatically skips fixed clues. Fixed clues are highlighted in cyan and
+cannot be edited.
 
-## Sudoku Generation
+### Help
 
-The Sudoku generator uses recursive backtracking.
+| Key | Action |
+|---|---|
+| `q` | Return to the menu |
 
-For each cell, the generator:
+## Difficulty
 
-1. Creates a randomized ordering of the numbers `1` through `9`.
-2. Checks whether a number is safe in the current row, column, and 3×3 box.
-3. Places the number.
-4. Recursively continues to the next cell.
-5. Backtracks when no valid number can be placed.
+Starting a new game opens a difficulty dialog. Use `j`/`k` or the arrow keys to choose,
+then press `Enter`. Press `q` or `Esc` to cancel.
 
-Instead of scanning the entire row, column, and box for every candidate, the generator maintains bitmasks:
-
-```text
-row_mask[9]
-col_mask[9]
-box_mask[9]
-```
-
-Each bit represents one of the numbers `1` through `9`.
-
-For example:
-
-```text
-bit 0 -> 1
-bit 1 -> 2
-...
-bit 8 -> 9
-```
-
-This makes checking whether a number is already present a constant-time bit operation.
-
-## Puzzle Generation and Uniqueness
-
-After generating a complete Sudoku solution, cells are randomly removed.
-
-For every candidate removal, the game temporarily removes the value and counts the number of possible solutions.
-
-If the resulting puzzle has exactly one solution, the removal is kept. Otherwise, the original value is restored.
-
-The solution counter stops once more than one solution is found, since the generator only needs to distinguish between:
-
-```text
-0/1 solution
-multiple solutions
-```
-
-The relevant logic is implemented in `count_solutions()` and `remove_cells()`.
-
-## Fixed Cell Tracking
-
-Fixed cells are tracked separately from the Sudoku board.
-
-Instead of maintaining another `int[9][9]` array, the project uses:
-
-```c
-typedef struct {
-    u64 low;
-    u64 high;
-} FixedMask;
-```
-
-There are 81 Sudoku cells, so two 64-bit integers are sufficient:
-
-```text
-low  -> cells 0 - 63
-high -> cells 64 - 80
-```
-
-A cell can then be checked with a bit operation instead of indexing another grid.
+| Difficulty | Clues |
+|---|---|
+| Easy | 36 - 40 |
+| Medium | 30 - 35 |
+| Hard | 25 - 29 |
+| Expert | 20 - 24 |
 
 ## Save / Load
 
-The current game can be saved to:
+Games are stored in `saved.sav` in the working directory in binary format. The save
+contains:
 
-```text
-saved.dat
-```
+- The current puzzle
+- The complete solution
+- The fixed-cell mask
+- The cursor position
+- The elapsed time
+- The selected difficulty
 
-The saved data contains:
+Selecting **Continue** restores the saved game. If no save file exists, the game shows a
+popup and starts a new puzzle automatically. Completing a puzzle removes the save file.
 
-- Current puzzle
-- Complete solution
-- Fixed-cell mask
-- Cursor position
+## How Puzzle Generation Works
 
-The game state is serialized into a `SaveData`  in binary format.
+The generator uses recursive backtracking with bitmask-based constraint checks:
 
-## Terminal UI
+1. Numbers `1`-`9` are shuffled randomly for each cell.
+2. A candidate is checked against the current row, column, and 3x3 box.
+3. The candidate is placed and the search continues to the next cell.
+4. Dead ends are backtracked automatically.
 
-The UI is implemented with ncurses windows.
-
-The project separates the main UI into states:
-
-```text
-MENU
-GAME
-HELP
-EXIT
-```
-
-Each state has its own window and input handling.
-
-The game board uses configurable dimensions and cell spacing:
-
-```c
-#define W_WIDTH  46
-#define W_HEIGHT 19
-
-#define H_STEP 5
-#define V_STEP 2
-```
-
-The grid supports wide characters through ncurses' wide-character functionality, allowing Unicode box-drawing characters to be used for custom line styles.
-
-## Project Structure
-
-The project is currently organized around the following responsibilities:
-
-```text
-.
-├── sudoku.c //Single File main source code
-├── title1.txt
-├── saved.dat          # generated at runtime
-└── README.md
-```
-
-The current implementation keeps the game, UI, Sudoku generation, input handling, and save/load functionality in the single C source rather than splitting them into separate modules.
-
-## Building
-
-The project requires:
-
-- C compiler
-- ncurses
-- wide-character ncurses support
-- A UTF-8 capable terminal
-
-On Linux, install the ncurses development package appropriate for your distribution.
-
-Because the program uses wide-character ncurses functionality, compile/link against `ncursesw`:
-
-```bash
-gcc -std=c11 -Wall -Wextra -o sudoku sudoku.c -lncursesw
-```
-
-Then run:
-
-```bash
-./sudoku
-```
-
-The program expects `title1.txt` to be available from the working directory when the title is loaded.
-
-## Terminal Compatibility
-
-The UI relies on terminal capabilities exposed through ncurses and on Unicode rendering provided by the terminal/font.
-
-The game has been tested during development with terminal emulators such as:
-
-- Kitty
-- Alacritty
-
-Visual differences may occur between terminal emulators, particularly for Unicode box-drawing characters and screen update behavior.
-
-## Implementation Details
-
-### Sudoku representation
-
-The board is represented as:
-
-```c
-typedef i32 Sudoku[9][9];
-```
-
-A value of `0` represents an empty cell.
-
-### Position
-
-The current editable cell is represented by:
+Candidate checks are constant-time bit operations on three masks:
 
 ```c
 typedef struct {
-    i32 x;
-    i32 y;
-} Position;
+  u16 row_mask[9];
+  u16 col_mask[9];
+  u16 box_mask[9];
+} BitMasks;
 ```
 
-The position stores Sudoku-relative coordinates rather than terminal coordinates.
+After a full solution is generated, cells are removed in random order. Each removal is
+kept only if the resulting puzzle still has exactly one solution, so every generated
+puzzle is uniquely solvable.
 
-Terminal coordinates are calculated from the cell position using the configured board offsets and spacing.
+## Fixed Cell Tracking
+
+Fixed clues are tracked with a compact bitmask rather than a second 9x9 grid:
+
+```c
+typedef struct {
+  u64 low;   /* cells 0 - 63 */
+  u64 high;  /* cells 64 - 80 */
+} FixedMask;
+```
+
+Checking whether a cell is fixed is a single bit operation.
+
+## Project Structure
+
+```text
+.
+├── sudoku.c      # Complete game: UI, generation, input, save/load
+├── title1.txt    # ASCII art title (optional fallback supported)
+├── Readme.md     # Project documentation
+└── saved.dat     # Generated at runtime (git-ignored)
+```
+
+## Implementation Notes
+
+- The board is represented as `typedef i32 Sudoku[9][9];`, with `0` marking an empty cell.
+- The UI is split into `MENU`, `GAME`, `HELP`, and `EXIT` states, each with its own
+  window and input handler.
+- The game window refreshes periodically while playing so the timer updates even without
+  key presses.
+- The grid uses ncurses wide-character support (`setcchar`) for custom line rendering.
 
 ## License
 
