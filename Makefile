@@ -1,6 +1,6 @@
 CC      ?= cc
 CFLAGS  ?= -std=c11 -Wall -Wextra -O2 -MMD -MP
-CPPFLAGS ?=
+CPPFLAGS ?= -Iinclude
 LDFLAGS ?=
 LDLIBS  ?= -lncursesw
 
